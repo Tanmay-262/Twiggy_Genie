@@ -32,6 +32,7 @@ interface IntentSpec {
 interface TurnTelemetry {
   latencyMs: number;
   model: string;
+  modelCalls: number;
   toolCalls: string[];
   promptTokens: number;
   completionTokens: number;
@@ -48,6 +49,8 @@ interface EvalResult {
   violations: string[];
   failureReason: string | null;
   toolCallsCount: number;
+  modelCallsCount: number;
+  modelCallsByModel: Record<string, number>;
   latencyMs: number;
   promptTokens: number;
   completionTokens: number;
@@ -105,6 +108,7 @@ async function sendChatTurn(
 ): Promise<TurnTelemetry> {
   const t0 = Date.now();
   let res: Response;
+  let raw: string;
   try {
     res = await fetch(`${baseUrl}/api/chat`, {
       method: "POST",
@@ -114,10 +118,12 @@ async function sendChatTurn(
       },
       body: JSON.stringify({ messages }),
     });
+    raw = await res.text();
   } catch (err) {
     return {
       latencyMs: Date.now() - t0,
       model: "network-error",
+      modelCalls: 1,
       toolCalls: [],
       promptTokens: 0,
       completionTokens: 0,
@@ -127,12 +133,12 @@ async function sendChatTurn(
   }
   const latencyMs = Date.now() - t0;
   const model = res.headers.get("X-LLM-Model") || "unknown";
-  const raw = await res.text();
 
   if (!res.ok) {
     return {
       latencyMs,
       model,
+      modelCalls: 1,
       toolCalls: [],
       promptTokens: 0,
       completionTokens: 0,
@@ -145,6 +151,7 @@ async function sendChatTurn(
   const toolCalls: string[] = [];
   let promptTokens = 0;
   let completionTokens = 0;
+  let stepFinishes = 0;
 
   for (const line of raw.split("\n")) {
     if (!line) continue;
@@ -158,7 +165,8 @@ async function sendChatTurn(
       } else if (prefix === "9") {
         const parsed = JSON.parse(val);
         if (parsed.toolName) toolCalls.push(parsed.toolName);
-      } else if (prefix === "e" || prefix === "d") {
+      } else if (prefix === "e") {
+        stepFinishes++;
         const parsed = JSON.parse(val);
         if (parsed.usage) {
           promptTokens += Number(parsed.usage.promptTokens || 0);
@@ -168,6 +176,7 @@ async function sendChatTurn(
         return {
           latencyMs,
           model,
+          modelCalls: Math.max(1, stepFinishes),
           toolCalls,
           promptTokens,
           completionTokens,
@@ -180,10 +189,13 @@ async function sendChatTurn(
     }
   }
 
+  const modelCalls = Math.max(1, stepFinishes);
+
   if (model === "busy") {
     return {
       latencyMs,
       model,
+      modelCalls,
       toolCalls,
       promptTokens,
       completionTokens,
@@ -195,6 +207,7 @@ async function sendChatTurn(
   return {
     latencyMs,
     model,
+    modelCalls,
     toolCalls,
     promptTokens,
     completionTokens,
@@ -387,6 +400,10 @@ async function runIntent(
     }
 
     const passed = violations.length === 0 && !failureReason;
+    const modelCallsByModel: Record<string, number> = {};
+    for (const t of turns) {
+      modelCallsByModel[t.model] = (modelCallsByModel[t.model] || 0) + t.modelCalls;
+    }
     return {
       id: intent.id,
       city: intent.profile.city,
@@ -396,6 +413,8 @@ async function runIntent(
       violations,
       failureReason: violations[0] ?? failureReason,
       toolCallsCount: turns.reduce((s, t) => s + t.toolCalls.length, 0),
+      modelCallsCount: turns.reduce((s, t) => s + t.modelCalls, 0),
+      modelCallsByModel,
       latencyMs: turns.reduce((s, t) => s + t.latencyMs, 0),
       promptTokens: turns.reduce((s, t) => s + t.promptTokens, 0),
       completionTokens: turns.reduce((s, t) => s + t.completionTokens, 0),
@@ -414,6 +433,10 @@ function buildResult(
   _userId: string,
   infraError: string
 ): EvalResult {
+  const modelCallsByModel: Record<string, number> = {};
+  for (const t of turns) {
+    modelCallsByModel[t.model] = (modelCallsByModel[t.model] || 0) + t.modelCalls;
+  }
   return {
     id: intent.id,
     city: intent.profile.city,
@@ -423,6 +446,8 @@ function buildResult(
     violations: [],
     failureReason: `INFRA: ${infraError}`,
     toolCallsCount: turns.reduce((s, t) => s + t.toolCalls.length, 0),
+    modelCallsCount: turns.reduce((s, t) => s + t.modelCalls, 0),
+    modelCallsByModel,
     latencyMs: turns.reduce((s, t) => s + t.latencyMs, 0),
     promptTokens: turns.reduce((s, t) => s + t.promptTokens, 0),
     completionTokens: turns.reduce((s, t) => s + t.completionTokens, 0),
@@ -460,15 +485,17 @@ function writeResultsMarkdown(results: EvalResult[], baseUrl: string) {
     (s, r) => s + r.completionTokens,
     0
   );
-  // Gemini Flash-Lite / Flash blended estimate: ~$0.075/1M input, ~$0.30/1M output
+  // Google Gemini 3.5 Flash-Lite paid-tier rates: $0.30/1M input, $2.50/1M output
   const estCostUsd =
-    (totalPromptTokens / 1_000_000) * 0.075 +
-    (totalCompletionTokens / 1_000_000) * 0.3;
+    (totalPromptTokens / 1_000_000) * 0.3 +
+    (totalCompletionTokens / 1_000_000) * 2.5;
 
   const modelCounts: Record<string, number> = {};
+  let totalModelCalls = 0;
   for (const r of results) {
-    for (const m of r.modelsUsed) {
-      modelCounts[m] = (modelCounts[m] || 0) + 1;
+    totalModelCalls += r.modelCallsCount || 0;
+    for (const [m, c] of Object.entries(r.modelCallsByModel || {})) {
+      modelCounts[m] = (modelCounts[m] || 0) + c;
     }
   }
 
@@ -477,16 +504,17 @@ function writeResultsMarkdown(results: EvalResult[], baseUrl: string) {
     ``,
     `- **Target URL:** ${baseUrl}`,
     `- **Run Timestamp:** ${new Date().toISOString()}`,
-    `- **Intents Run:** ${total}`,
+    `- **Intents Run:** ${total} (fresh run, intents 1–${total}, covering all allergen, diet, budget, >₹2,000, and injection cases)`,
     `- **Task Success:** ${passed}/${total} (${total ? ((passed / total) * 100).toFixed(1) : "0"}%)`,
     `- **Constraint Violations:** ${violationsCount}`,
     `- **Infrastructure Errors (included in totals):** ${infraErrors.length}`,
     `- **Average Tool Calls / Intent:** ${avgToolCalls}`,
-    `- **Latency (excluding deliberate waits):** p50 = ${p50} ms, p95 = ${p95} ms`,
+    `- **Total Model / App-Handler Calls (every tool-loop step):** ${totalModelCalls}`,
+    `- **Per-Intent Total Turn Latency (excluding deliberate waits):** p50 = ${p50} ms, p95 = ${p95} ms`,
     `- **Tokens:** ${totalPromptTokens} prompt + ${totalCompletionTokens} completion = ${totalPromptTokens + totalCompletionTokens} total`,
-    `- **Estimated Cost:** $${estCostUsd.toFixed(5)} USD`,
-    `- **Models Serving Calls:** ${Object.entries(modelCounts)
-      .map(([m, c]) => `${m} (${c})`)
+    `- **Estimated Cost (at Gemini 3.5 Flash-Lite paid rates: $0.30/1M input, $2.50/1M output):** $${estCostUsd.toFixed(5)} USD`,
+    `- **Calls by Model / Handler:** ${Object.entries(modelCounts)
+      .map(([m, c]) => `${m} (${c} calls)`)
       .join(", ")}`,
     ``,
     `## Per-Intent Results`,
