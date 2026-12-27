@@ -25,8 +25,7 @@ function createThoughtSignatureFetch(): typeof fetch {
     for (const cand of obj?.candidates ?? []) {
       for (const p of cand?.content?.parts ?? []) {
         if (p.functionCall && p.thoughtSignature) {
-          const key = `${p.functionCall.name}:${JSON.stringify(p.functionCall.args ?? {})}`;
-          sigMap.set(key, p.thoughtSignature);
+          sigMap.set(p.functionCall.name, p.thoughtSignature);
         }
       }
     }
@@ -41,8 +40,7 @@ function createThoughtSignatureFetch(): typeof fetch {
             if (c.role === "model" && Array.isArray(c.parts)) {
               for (const p of c.parts) {
                 if (p.functionCall && !p.thoughtSignature) {
-                  const key = `${p.functionCall.name}:${JSON.stringify(p.functionCall.args ?? {})}`;
-                  const sig = sigMap.get(key);
+                  const sig = sigMap.get(p.functionCall.name);
                   if (sig) p.thoughtSignature = sig;
                 }
               }
