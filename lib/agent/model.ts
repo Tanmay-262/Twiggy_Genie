@@ -111,16 +111,33 @@ export function createLanguageModel(modelName: string) {
 }
 
 export function isRetryableModelError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err);
-  const status =
-    (err as { statusCode?: number; status?: number })?.statusCode ??
-    (err as { status?: number })?.status;
+  if (!err) return false;
+  const anyErr = err as {
+    statusCode?: number;
+    status?: number;
+    lastError?: unknown;
+    cause?: unknown;
+    message?: string;
+  };
+  const status = anyErr.statusCode ?? anyErr.status;
   if (status === 503 || status === 429 || status === 408 || status === 504) {
     return true;
   }
-  return /503|429|timeout|timed out|high demand|rate limit|resource exhausted|unavailable/i.test(
-    msg
-  );
+  const msg = err instanceof Error ? err.message : String(err);
+  if (
+    /503|429|timeout|timed out|high demand|rate limit|quota|exceeded|resource_exhausted|resource exhausted|unavailable/i.test(
+      msg
+    )
+  ) {
+    return true;
+  }
+  if (anyErr.lastError && isRetryableModelError(anyErr.lastError)) {
+    return true;
+  }
+  if (anyErr.cause && isRetryableModelError(anyErr.cause)) {
+    return true;
+  }
+  return false;
 }
 
 export async function runWithModelFallback<T>(

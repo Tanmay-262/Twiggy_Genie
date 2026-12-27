@@ -21,6 +21,7 @@ export async function streamTextWithFallback(
     const result = streamText({
       ...params,
       model: createLanguageModel(modelName),
+      maxRetries: 0,
       onError: ({ error }) => {
         capturedError = error;
       },
