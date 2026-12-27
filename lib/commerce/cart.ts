@@ -42,7 +42,7 @@ export async function getOrCreateCart(userId: string) {
 
 export async function tightenSessionRestrictions(
   userId: string,
-  restrictions: { diet?: DietType; allergens?: string[] }
+  restrictions: { diet?: DietType; allergens?: string[]; isVeganRequest?: boolean }
 ) {
   const cart = await getOrCreateCart(userId);
   const { user } = await getUserEffectiveSafety(userId);
@@ -51,16 +51,20 @@ export async function tightenSessionRestrictions(
     tightenDiet(user.diet, cart.sessionDiet),
     restrictions.diet
   );
-  const nextAllergens = tightenAllergens(
-    cart.sessionAllergens,
-    restrictions.allergens ?? []
-  );
+  const extraVeganAllergens = restrictions.isVeganRequest
+    ? ["dairy", "egg"]
+    : [];
+  const nextAllergens = tightenAllergens(cart.sessionAllergens, [
+    ...(restrictions.allergens ?? []),
+    ...extraVeganAllergens,
+  ]);
 
   await db
     .update(carts)
     .set({
       sessionDiet: nextDiet,
       sessionAllergens: nextAllergens,
+      veganNotice: cart.veganNotice || Boolean(restrictions.isVeganRequest),
       updatedAt: new Date(),
     })
     .where(eq(carts.id, cart.id));
@@ -72,10 +76,18 @@ export async function addToCart(
   userId: string,
   dishId: string,
   quantity: number,
-  now: Date = new Date()
+  now: Date = new Date(),
+  options?: { excludeAllergens?: string[]; diet?: DietType }
 ) {
   if (!Number.isInteger(quantity) || quantity < 0 || quantity > 50) {
     throw new Error("Quantity must be an integer between 0 and 50.");
+  }
+
+  if (options?.excludeAllergens?.length || options?.diet) {
+    await tightenSessionRestrictions(userId, {
+      allergens: options.excludeAllergens,
+      diet: options.diet,
+    });
   }
 
   const cart = await getOrCreateCart(userId);

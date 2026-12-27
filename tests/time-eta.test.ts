@@ -21,13 +21,13 @@ describe("IST opening hours, ETA, and serverless order status", () => {
     expect(computeEtaMinutes(15, travel)).toBe(20);
   });
 
-  it("computes order lifecycle from timestamps", () => {
+  it("computes order lifecycle from fixed timestamp timeline", () => {
     const placedAt = new Date("2026-12-27T10:00:00Z");
-    expect(computeOrderStatus(placedAt, null, 25, new Date("2026-12-27T10:00:30Z"))).toBe("PLACED");
-    expect(computeOrderStatus(placedAt, null, 25, new Date("2026-12-27T10:02:00Z"))).toBe("ACCEPTED");
-    expect(computeOrderStatus(placedAt, null, 25, new Date("2026-12-27T10:05:00Z"))).toBe("PREPARING");
-    expect(computeOrderStatus(placedAt, null, 25, new Date("2026-12-27T10:15:00Z"))).toBe("OUT_FOR_DELIVERY");
-    expect(computeOrderStatus(placedAt, null, 25, new Date("2026-12-27T10:25:00Z"))).toBe("DELIVERED");
-    expect(computeOrderStatus(placedAt, new Date("2026-12-27T10:01:00Z"), 25, new Date("2026-12-27T10:25:00Z"))).toBe("CANCELLED");
+    expect(computeOrderStatus(placedAt, null, 35, new Date("2026-12-27T10:00:30Z"))).toBe("PLACED");
+    expect(computeOrderStatus(placedAt, null, 35, new Date("2026-12-27T10:02:00Z"))).toBe("ACCEPTED");
+    expect(computeOrderStatus(placedAt, null, 35, new Date("2026-12-27T10:05:00Z"))).toBe("PREPARING");
+    expect(computeOrderStatus(placedAt, null, 35, new Date("2026-12-27T10:15:00Z"))).toBe("OUT_FOR_DELIVERY");
+    expect(computeOrderStatus(placedAt, null, 35, new Date("2026-12-27T10:20:00Z"))).toBe("DELIVERED");
+    expect(computeOrderStatus(placedAt, new Date("2026-12-27T10:01:00Z"), 35, new Date("2026-12-27T10:25:00Z"))).toBe("CANCELLED");
   });
 });

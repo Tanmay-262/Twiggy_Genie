@@ -4,7 +4,7 @@ config({ path: ".env.local" });
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { db, getPool } from "@/src/db";
-import { dishes, orderPreviews, restaurants, users } from "@/src/db/schema";
+import { dishes, orderPreviews, orders, restaurants, users } from "@/src/db/schema";
 import {
   addToCart,
   cancelOrder,
@@ -247,5 +247,26 @@ describe("Commerce & non-negotiable DB rule tests", () => {
     expect(p).toBeDefined();
     // Clean up cart
     await addToCart(vegUserId, safeVegDishId, 0, DAYTIME_IST);
+  });
+
+  it("allows only one order when two concurrent placeOrder calls race on one confirmationId", async () => {
+    await addToCart(otherUserId, safeVegDishId, 1, DAYTIME_IST);
+    const preview = await previewOrder(otherUserId, DAYTIME_IST);
+
+    const results = await Promise.allSettled([
+      placeOrder(otherUserId, { confirmationId: preview.confirmationId }, DAYTIME_IST),
+      placeOrder(otherUserId, { confirmationId: preview.confirmationId }, DAYTIME_IST),
+    ]);
+
+    const fulfilled = results.filter((r) => r.status === "fulfilled");
+    const rejected = results.filter((r) => r.status === "rejected");
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+
+    const userOrders = await db
+      .select()
+      .from(orders)
+      .where(eq(orders.userId, otherUserId));
+    expect(userOrders).toHaveLength(1);
   });
 });

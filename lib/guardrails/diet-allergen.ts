@@ -71,6 +71,18 @@ const ALLERGEN_SYNONYMS: Record<string, string> = {
   squid: "shellfish",
 };
 
+export function expandAllergen(raw: string): string[] {
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  if (!cleaned) return [];
+  if (cleaned === "nut" || cleaned === "nuts") {
+    return ["peanut", "tree_nut"];
+  }
+  return [normalizeAllergen(raw)];
+}
+
 export function normalizeAllergen(raw: string): string {
   const cleaned = raw
     .trim()
@@ -87,8 +99,9 @@ export function normalizeAllergen(raw: string): string {
 export function normalizeAllergens(list: readonly string[]): string[] {
   const set = new Set<string>();
   for (const item of list) {
-    const norm = normalizeAllergen(item);
-    if (norm) set.add(norm);
+    for (const norm of expandAllergen(item)) {
+      if (norm) set.add(norm);
+    }
   }
   return Array.from(set).sort();
 }

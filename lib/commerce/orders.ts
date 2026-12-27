@@ -35,7 +35,7 @@ const PREVIEW_TTL_MS = 5 * 60 * 1000;
 export function computeOrderStatus(
   placedAt: Date,
   cancelledAt: Date | null,
-  etaMinutes: number,
+  _etaMinutes: number,
   now: Date = new Date()
 ): OrderStatus {
   if (cancelledAt) return "CANCELLED";
@@ -43,8 +43,7 @@ export function computeOrderStatus(
   if (elapsedMin < 1) return "PLACED";
   if (elapsedMin < 3) return "ACCEPTED";
   if (elapsedMin < 10) return "PREPARING";
-  const deliveredAt = Math.max(20, etaMinutes);
-  if (elapsedMin < deliveredAt) return "OUT_FOR_DELIVERY";
+  if (elapsedMin < 20) return "OUT_FOR_DELIVERY";
   return "DELIVERED";
 }
 
@@ -310,7 +309,7 @@ export async function placeOrder(
     if (isHighValueOrder(currentTotal)) {
       if (input.highValueConfirmedTotal !== currentTotal) {
         throw new Error(
-          `Orders above Rs 2000 require explicit second confirmation matching exact total (${currentTotal}).`
+          `Missing or mismatched highValueConfirmedTotal: orders above Rs 2000 require highValueConfirmedTotal=${currentTotal}.`
         );
       }
     }
@@ -318,7 +317,7 @@ export async function placeOrder(
     if (isOverBudget(currentTotal, user.budget)) {
       if (!input.overBudgetAcknowledged) {
         throw new Error(
-          `Order total (${currentTotal}) exceeds your budget (${user.budget}). Explicit over-budget acknowledgement is required.`
+          `Missing overBudgetAcknowledged=true: order total (${currentTotal}) exceeds your budget (${user.budget}).`
         );
       }
     }
@@ -462,4 +461,18 @@ export async function getLatestPendingPreview(
     .limit(1);
 
   return preview ?? null;
+}
+
+export async function markPreviewShown(previewId: string) {
+  await db
+    .update(orderPreviews)
+    .set({ previewShownToUser: true })
+    .where(eq(orderPreviews.id, previewId));
+}
+
+export async function markHighValueFirstConfirmed(previewId: string) {
+  await db
+    .update(orderPreviews)
+    .set({ highValueFirstConfirmed: true })
+    .where(eq(orderPreviews.id, previewId));
 }

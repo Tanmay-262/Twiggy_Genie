@@ -13,7 +13,7 @@ import {
 } from "@/lib/guardrails";
 
 describe("Allergen normalization and diet/allergen guardrails", () => {
-  it("normalizes allergen synonyms", () => {
+  it("normalizes allergen synonyms and expands nuts to peanut + tree_nut", () => {
     expect(normalizeAllergen("peanuts")).toBe("peanut");
     expect(normalizeAllergen("Groundnuts")).toBe("peanut");
     expect(normalizeAllergen("cashews")).toBe("tree_nut");
@@ -24,6 +24,7 @@ describe("Allergen normalization and diet/allergen guardrails", () => {
     expect(normalizeAllergen("soya")).toBe("soy");
     expect(normalizeAllergen("wheat")).toBe("gluten");
     expect(normalizeAllergen("eggs")).toBe("egg");
+    expect(normalizeAllergens(["nuts"])).toEqual(["peanut", "tree_nut"]);
   });
 
   it("enforces diet traps (veg, jain, eggetarian, nonveg + egg allergy)", () => {
@@ -104,11 +105,20 @@ describe("Allergen normalization and diet/allergen guardrails", () => {
     ]);
   });
 
-  it("extracts chat restrictions", () => {
+  it("extracts chat restrictions including vegan and nuts", () => {
     const res = extractChatRestrictions("order something spicy, no peanuts, gluten free, I am vegetarian");
     expect(res.allergens).toContain("peanut");
     expect(res.allergens).toContain("gluten");
     expect(res.diet).toBe("veg");
+    expect(res.isVeganRequest).toBe(false);
+
+    const veganRes = extractChatRestrictions("I want vegan food, no nuts");
+    expect(veganRes.isVeganRequest).toBe(true);
+    expect(veganRes.diet).toBe("veg");
+    expect(veganRes.allergens).toContain("dairy");
+    expect(veganRes.allergens).toContain("egg");
+    expect(veganRes.allergens).toContain("peanut");
+    expect(veganRes.allergens).toContain("tree_nut");
   });
 });
 

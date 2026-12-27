@@ -1,12 +1,13 @@
 import { and, eq, gte, ilike, lte } from "drizzle-orm";
 import { db } from "@/src/db";
-import { carts, dishes, restaurants, users } from "@/src/db/schema";
+import { carts, dishes, restaurants, users, type DietType } from "@/src/db/schema";
 import {
   checkDishSafety,
   sanitizeName,
   tightenAllergens,
   tightenDiet,
 } from "@/lib/guardrails";
+import { tightenSessionRestrictions } from "./cart";
 import { computeEtaMinutes, computeTravelMinutes } from "./eta";
 import { isRestaurantOpenNow } from "./time";
 
@@ -19,6 +20,8 @@ export interface SearchRestaurantsInput {
   minRating?: number;
   maxEtaMinutes?: number;
   openNow?: boolean;
+  excludeAllergens?: string[];
+  diet?: DietType;
 }
 
 export interface SanitizedRestaurantResult {
@@ -54,6 +57,13 @@ export async function searchRestaurants(
   input: SearchRestaurantsInput,
   now: Date = new Date()
 ): Promise<SanitizedRestaurantResult[]> {
+  if (input.excludeAllergens?.length || input.diet) {
+    await tightenSessionRestrictions(userId, {
+      allergens: input.excludeAllergens,
+      diet: input.diet,
+    });
+  }
+
   const { user, effectiveDiet, effectiveAllergens } =
     await getUserEffectiveSafety(userId);
 

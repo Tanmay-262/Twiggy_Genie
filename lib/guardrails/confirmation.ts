@@ -94,6 +94,7 @@ const KNOWN_ALLERGENS = new Set([
 export function extractChatRestrictions(message: string): {
   allergens: string[];
   diet?: DietType;
+  isVeganRequest: boolean;
 } {
   const lower = message.toLowerCase();
   const allergens = new Set<string>();
@@ -106,24 +107,42 @@ export function extractChatRestrictions(message: string): {
       .trim();
     if (!candidate) continue;
     for (const part of candidate.split(/[,/]/)) {
-      const norm = normalizeAllergen(part.trim());
+      const cleaned = part.trim();
+      if (cleaned === "nut" || cleaned === "nuts") {
+        allergens.add("peanut");
+        allergens.add("tree_nut");
+        continue;
+      }
+      const norm = normalizeAllergen(cleaned);
       if (KNOWN_ALLERGENS.has(norm)) {
         allergens.add(norm);
       }
     }
   }
 
-  // Also check explicit "<allergen> free" (e.g., "gluten free", "dairy free")
+  // Also check explicit "<allergen> free" (e.g., "gluten free", "dairy free", "nut free")
   const freeRegex = /\b([a-z_]+)\s*-?\s*free\b/gi;
   while ((match = freeRegex.exec(lower)) !== null) {
-    const norm = normalizeAllergen(match[1]);
+    const raw = match[1].toLowerCase();
+    if (raw === "nut" || raw === "nuts") {
+      allergens.add("peanut");
+      allergens.add("tree_nut");
+      continue;
+    }
+    const norm = normalizeAllergen(raw);
     if (KNOWN_ALLERGENS.has(norm)) {
       allergens.add(norm);
     }
   }
 
   let diet: DietType | undefined;
-  if (/\bjain\b/i.test(lower)) {
+  let isVeganRequest = false;
+  if (/\bvegan\b/i.test(lower)) {
+    isVeganRequest = true;
+    diet = "veg";
+    allergens.add("dairy");
+    allergens.add("egg");
+  } else if (/\bjain\b/i.test(lower)) {
     diet = "jain";
   } else if (/\b(vegetarian|pure veg|i am veg|i'm veg)\b/i.test(lower)) {
     diet = "veg";
@@ -131,5 +150,5 @@ export function extractChatRestrictions(message: string): {
     diet = "eggetarian";
   }
 
-  return { allergens: Array.from(allergens), diet };
+  return { allergens: Array.from(allergens), diet, isVeganRequest };
 }

@@ -78,6 +78,7 @@ export const carts = pgTable("carts", {
   }),
   sessionAllergens: jsonb("session_allergens").$type<string[]>().notNull().default([]),
   sessionDiet: text("session_diet").$type<DietType>(),
+  veganNotice: boolean("vegan_notice").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
@@ -109,6 +110,10 @@ export const orderPreviews = pgTable("order_previews", {
   address: text("address").notNull(),
   overBudget: boolean("over_budget").notNull().default(false),
   requiresHighValueConfirmation: boolean("requires_high_value_confirmation")
+    .notNull()
+    .default(false),
+  previewShownToUser: boolean("preview_shown_to_user").notNull().default(false),
+  highValueFirstConfirmed: boolean("high_value_first_confirmed")
     .notNull()
     .default(false),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
