@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { eq } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { db } from "@/src/db";
-import { users } from "@/src/db/schema";
+import { orders, users } from "@/src/db/schema";
 import { getSessionUserId } from "@/lib/auth/session";
-import { GenieChat } from "@/components/GenieChat";
+import { GenieWorkspace } from "@/components/GenieWorkspace";
 
 export default async function HomePage() {
   const userId = await getSessionUserId();
@@ -37,6 +37,13 @@ export default async function HomePage() {
     .from(users)
     .where(eq(users.id, userId));
 
+  const [latestOrder] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(eq(orders.userId, userId))
+    .orderBy(desc(orders.placedAt))
+    .limit(1);
+
   return (
     <main className="min-h-screen p-4 max-w-6xl mx-auto space-y-4">
       <header className="flex items-center justify-between border-b border-zinc-800 pb-3">
@@ -57,7 +64,7 @@ export default async function HomePage() {
           Profile &amp; MCP Token
         </Link>
       </header>
-      <GenieChat />
+      <GenieWorkspace initialOrderId={latestOrder?.id ?? null} />
     </main>
   );
 }
