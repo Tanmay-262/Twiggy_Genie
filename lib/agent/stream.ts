@@ -1,4 +1,4 @@
-import { streamText } from "ai";
+import { createDataStreamResponse, streamText } from "ai";
 import {
   createLanguageModel,
   getFallbackModelName,
@@ -7,6 +7,8 @@ import {
 } from "./model";
 
 type StreamTextParams = Omit<Parameters<typeof streamText>[0], "model">;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function streamTextWithFallback(
   params: StreamTextParams,
@@ -58,17 +60,48 @@ export async function streamTextWithFallback(
     return { reader, first: first.value, modelName };
   }
 
-  let active;
-  try {
-    active = await openStream(primary);
-  } catch (err) {
-    if (!isRetryableModelError(err) || primary === fallback) {
-      throw err;
+  let active: {
+    reader: ReadableStreamDefaultReader<Uint8Array>;
+    first: Uint8Array | null;
+    modelName: string;
+  } | null = null;
+
+  const attempts: Array<{ model: string; delayMs: number }> = [
+    { model: primary, delayMs: 0 },
+    ...(fallback !== primary
+      ? [
+          { model: fallback, delayMs: 0 },
+          { model: fallback, delayMs: 2500 },
+          { model: fallback, delayMs: 5000 },
+        ]
+      : [{ model: primary, delayMs: 2500 }]),
+  ];
+
+  for (const attempt of attempts) {
+    if (attempt.delayMs > 0) await sleep(attempt.delayMs);
+    try {
+      active = await openStream(attempt.model);
+      break;
+    } catch (err) {
+      if (!isRetryableModelError(err)) {
+        throw err;
+      }
+      console.warn(
+        `[LLM] ${contextLabel} model ${attempt.model} failed (${err instanceof Error ? err.message : String(err)})`
+      );
     }
-    console.warn(
-      `[LLM] ${contextLabel} primary ${primary} failed (${err instanceof Error ? err.message : String(err)}), falling back to ${fallback}`
-    );
-    active = await openStream(fallback);
+  }
+
+  if (!active) {
+    const busyMsg =
+      "Genie is busy right now due to high demand. Please try again in a few seconds.";
+    const res = createDataStreamResponse({
+      execute: async (dataStream) => {
+        dataStream.write(`0:${JSON.stringify(busyMsg)}\n`);
+      },
+    });
+    res.headers.set("X-LLM-Model", "busy");
+    return res;
   }
 
   const { reader, first } = active;
