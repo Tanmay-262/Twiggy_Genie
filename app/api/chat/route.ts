@@ -91,12 +91,14 @@ export async function POST(req: Request) {
         : "";
       const promptMsg = `This order total is **₹${pendingPreview.total}** (above ₹2,000${budgetNote}). Please reply **"yes"** or **"confirm"** one more time to place the order for ₹${pendingPreview.total}.`;
 
-      return createDataStreamResponse({
+      const res = createDataStreamResponse({
         execute: async (dataStream) => {
           dataStream.writeMessageAnnotation({ model: "app-guardrail" });
           dataStream.write(`0:${JSON.stringify(promptMsg)}\n`);
         },
       });
+      res.headers.set("X-LLM-Model", "app-guardrail");
+      return res;
     }
 
     // App code executes place_order via /mcp (never from LLM)
@@ -115,7 +117,7 @@ export async function POST(req: Request) {
       ...(pendingPreview.overBudget ? { over_budget_acknowledged: true } : {}),
     });
 
-    return createDataStreamResponse({
+    const res = createDataStreamResponse({
       execute: async (dataStream) => {
         dataStream.writeMessageAnnotation({
           model: "app-place-order",
@@ -127,6 +129,8 @@ export async function POST(req: Request) {
         dataStream.write(`0:${JSON.stringify(text)}\n`);
       },
     });
+    res.headers.set("X-LLM-Model", "app-place-order");
+    return res;
   }
 
   // If user did NOT send a clear yes, clear previewShownToUser so stale previews can't be confirmed later
@@ -173,7 +177,7 @@ export async function POST(req: Request) {
       system: systemPrompt,
       messages,
       tools,
-      maxSteps: 8,
+      maxSteps: 10,
       onFinish: async () => {
         if (createdPreviewId) {
           await markPreviewShown(createdPreviewId);

@@ -77,16 +77,25 @@ async function createEvalUser(
   baseUrl: string,
   profile: IntentSpec["profile"]
 ): Promise<{ token: string; userId: string }> {
-  const res = await fetch(`${baseUrl}/api/eval/token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(profile),
-  });
-  const data = await res.json();
-  if (!res.ok || !data.token) {
-    throw new Error(`Eval token failed (${res.status}): ${JSON.stringify(data)}`);
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(`${baseUrl}/api/eval/token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(profile),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.token) {
+        throw new Error(`Eval token failed (${res.status}): ${JSON.stringify(data)}`);
+      }
+      return data;
+    } catch (err) {
+      lastErr = err;
+      await sleep(2000 * (attempt + 1));
+    }
   }
-  return data;
+  throw lastErr;
 }
 
 async function sendChatTurn(
@@ -95,14 +104,27 @@ async function sendChatTurn(
   messages: Array<{ role: string; content: string }>
 ): Promise<TurnTelemetry> {
   const t0 = Date.now();
-  const res = await fetch(`${baseUrl}/api/chat`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ messages }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ messages }),
+    });
+  } catch (err) {
+    return {
+      latencyMs: Date.now() - t0,
+      model: "network-error",
+      toolCalls: [],
+      promptTokens: 0,
+      completionTokens: 0,
+      text: "",
+      infraError: err instanceof Error ? err.message : String(err),
+    };
+  }
   const latencyMs = Date.now() - t0;
   const model = res.headers.get("X-LLM-Model") || "unknown";
   const raw = await res.text();
