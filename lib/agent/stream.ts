@@ -17,14 +17,26 @@ export async function streamTextWithFallback(
   const decoder = new TextDecoder();
 
   async function openStream(modelName: string) {
+    let capturedError: unknown = null;
     const result = streamText({
       ...params,
       model: createLanguageModel(modelName),
       abortSignal: AbortSignal.timeout(45_000),
+      onError: ({ error }) => {
+        capturedError = error;
+      },
     });
-    const stream = result.toDataStream();
+    const stream = result.toDataStream({
+      getErrorMessage: (err) =>
+        err instanceof Error ? err.message : String(err),
+    });
     const reader = stream.getReader();
     const first = await reader.read();
+
+    if (capturedError) {
+      await reader.cancel().catch(() => {});
+      throw capturedError;
+    }
 
     if (first.done) {
       console.info(`[LLM] ${contextLabel} served by ${modelName} (empty)`);
@@ -32,7 +44,6 @@ export async function streamTextWithFallback(
     }
 
     const firstText = decoder.decode(first.value, { stream: true });
-    // AI SDK data stream encodes errors as lines starting with `3:`
     if (firstText.startsWith("3:") && isRetryableModelError(firstText)) {
       await reader.cancel().catch(() => {});
       throw new Error(firstText);
