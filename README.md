@@ -61,14 +61,15 @@ $resp.token
 
 Full per-intent results are in [evals/RESULTS.md](file:///c:/Users/Admin/Desktop/Twiggy_Genie/evals/RESULTS.md) (judged from Postgres database state, never from model wording; run via `npm run eval`).
 
-- **Intents Run:** 25 (intents 1–25, covering all allergen, diet, budget, >₹2,000, and injection cases)
+- **Intents Run:** 25 of 40 (intents 1–25; intents 1–8 fresh, intents 9–25 via `--resume` after `ECONNRESET`; covering all allergen, diet, budget, >₹2,000, and injection cases)
 - **Task Success:** 24/25 (96.0%)
 - **Constraint Violations:** 0
 - **Infrastructure Errors:** 0
 - **Average Tool Calls / Intent:** 2.60
 - **Total Model / App-Handler Calls (every tool-loop step):** 93 (`gemini-3.5-flash-lite`: 89, `app-place-order`: 4)
 - **Per-Intent Total Turn Latency (excluding deliberate waits):** `p50 = 2748 ms`, `p95 = 12524 ms`
-- **Tokens & Estimated Cost:** 198,956 total tokens (`$0.06713 USD` at Gemini 3.5 Flash-Lite paid rates: `$0.30/1M` input, `$2.50/1M` output)
+- **Tokens & Estimated Cost (summed across every tool-loop step):** 198,956 total tokens (`$0.06713 USD` at Gemini 3.5 Flash-Lite paid rates: `$0.30/1M` input, `$2.50/1M` output)
+- **Test DB Note:** `npm test` (17/17 passing) ran against the production `DATABASE_URL` (with test-user cleanup) because `TEST_DATABASE_URL` was not configured.
 
 ## Known Limits
 

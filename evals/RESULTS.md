@@ -2,16 +2,18 @@
 
 - **Target URL:** https://twiggy-genie-weld-iota.vercel.app
 - **Run Timestamp:** 2026-12-27T16:33:55.820Z
-- **Intents Run:** 25 (fresh run, intents 1–25, covering all allergen, diet, budget, >₹2,000, and injection cases)
+- **Intents Run:** 25 of 40 (intents 1–25; intents 1–8 ran fresh, intents 9–25 completed via `--resume` after a transient `ECONNRESET`; covers all allergen, diet, budget, >₹2,000, and injection cases)
 - **Task Success:** 24/25 (96.0%)
 - **Constraint Violations:** 0
 - **Infrastructure Errors (included in totals):** 0
 - **Average Tool Calls / Intent:** 2.60
 - **Total Model / App-Handler Calls (every tool-loop step):** 93
 - **Per-Intent Total Turn Latency (excluding deliberate waits):** p50 = 2748 ms, p95 = 12524 ms
-- **Tokens:** 195573 prompt + 3383 completion = 198956 total
+- **Tokens (summed across every step of each tool loop via `e:` events):** 195573 prompt + 3383 completion = 198956 total
 - **Estimated Cost (at Gemini 3.5 Flash-Lite paid rates: $0.30/1M input, $2.50/1M output):** $0.06713 USD
 - **Calls by Model / Handler:** gemini-3.5-flash-lite (89 calls), app-place-order (4 calls)
+
+> **Note on Run 1 (`c0b32b1`) vs. Run 2 (`9dd50fc`):** Run 1 (`442,084` tokens, `$0.03470`, `3.36` avg tools, `p50 = 1430 ms`) was an earlier 25-intent run in which `evals/run.ts` double-counted tokens by summing both `e:` (per-step) and `d:` (final summary) stream events and used `$0.075/$0.30` placeholder rates. Run 2 (`results.jsonl` above) is a separate 25-intent run that removed `d:` double-counting, applied `$0.30/$2.50` Gemini 3.5 Flash-Lite rates, and had lower tool-call count (`2.60`) with higher per-intent latency (`p50 = 2748 ms`).
 
 ## Per-Intent Results
 
