@@ -46,3 +46,11 @@ flowchart LR
 - **Before**: Failed (`tools=4`) — `gemini-3.5-flash-lite` eagerly searched, picked a dish, added it to cart, and created a preview instead of asking a clarifying question.
 - **Fix**: Updated [lib/agent/prompt.ts](file:///c:/Users/Admin/Desktop/Twiggy_Genie/lib/agent/prompt.ts) with an explicit `CLARIFYING QUESTION VS ACTING` rule forbidding `add_to_cart` / `preview_order` on vague requests with no dish, cuisine, meal type, or budget.
 - **After**: Passed (`tools=0`) — Genie asked one clarifying question without mutating the cart or database.
+
+## Key Architectural Trade-offs
+
+- **Order status computed from timestamps:** Computing `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED` deterministically from `placed_at` works cleanly on stateless serverless functions without background workers or cron jobs; trade-off is simulated progression rather than real kitchen/rider webhooks.
+- **Estimated ETA from city centroid:** User profiles store `city` and text `address` without coordinates, so Haversine distance from the city centroid (`20 km/h` + 5 min pickup) + `prep_minutes` avoids external geocoding latency/keys; trade-off is approximate travel time.
+- **In-memory rate limiting on `/api/eval/token`:** Avoids an external Redis dependency and keeps latency near zero; trade-off is per-instance state that resets across cold serverless instances.
+- **Stateless `/mcp` (`sessionIdGenerator: undefined`):** Eliminates cross-request memory and works across any serverless instance without sticky sessions; trade-off is instantiating a lightweight `McpServer` + transport per request.
+- **Model fallback (`gemini-3.8-flash` → `gemini-3.5-flash-lite`):** Automatically handles `503`/`429`/timeout errors on free-tier quotas instead of failing user requests; trade-off is slight latency and reasoning variance when falling back.

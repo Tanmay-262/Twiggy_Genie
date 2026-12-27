@@ -11,7 +11,7 @@ AI-powered food ordering backend, stateless Streamable HTTP MCP server (`/mcp`),
    ```bash
    npm install
    ```
-2. **Configure environment variables** in `.env.local` (do not commit secrets):
+2. **Configure environment variables** in `.env.local` (see [`.env.example`](file:///c:/Users/Admin/Desktop/Twiggy_Genie/.env.example); do not commit secrets):
    - `DATABASE_URL` — Neon Postgres connection string (production)
    - `TEST_DATABASE_URL` — Separate Neon branch connection string for `npm test`
    - `GEMINI_API_KEY` — Google AI Studio API key
@@ -29,7 +29,15 @@ AI-powered food ordering backend, stateless Streamable HTTP MCP server (`/mcp`),
    npm run dev
    ```
 
-## Obtaining a Test Bearer Token (`POST /api/eval/token`)
+## Test Logins & Eval Token
+
+**Throwaway Demo Account (verified on production):**
+- **URL:** https://twiggy-genie-weld-iota.vercel.app/login
+- **Email:** `demo-bengaluru@twiggy.app`
+- **Password:** `DemoUser#2026`
+- **Profile:** `veg`, `peanut` allergy, `Bengaluru`, budget `₹1000`
+
+**Programmatic Test Bearer Token (`POST /api/eval/token`):**
 
 **Bash / curl:**
 ```bash
@@ -70,6 +78,27 @@ Full per-intent results are in [evals/RESULTS.md](file:///c:/Users/Admin/Desktop
 - **Per-Intent Total Turn Latency (excluding deliberate waits):** `p50 = 2748 ms`, `p95 = 12524 ms`
 - **Tokens & Estimated Cost (summed across every tool-loop step):** 198,956 total tokens (`$0.06713 USD` at Gemini 3.5 Flash-Lite paid rates: `$0.30/1M` input, `$2.50/1M` output)
 - **Test DB Note:** `npm test` (17/17 passing) ran against the production `DATABASE_URL` (with test-user cleanup) because `TEST_DATABASE_URL` was not configured.
+
+## Feature Status (M1–M6, G1–G3, Bonus)
+
+| ID | Feature | Status | Notes & What Was Not Tested |
+|---|---|---|---|
+| M1 | Auth and profile | Done | `signup`, `login`, `logout`, `profile` + hashed MCP token; browser form UI not click-tested interactively |
+| M2 | Commerce API | Done | Filters, ETA (`prep_minutes` + Haversine), single-rest cart, timestamp lifecycle, `Asia/Kolkata` hours |
+| M3 | MCP server (`/mcp`) | Done | Stateless Streamable HTTP, bearer auth, all 8 Zod-typed tools; MCP Inspector GUI not click-tested by agent |
+| M4 | Genie agent | Done | Multi-turn edits, 1 clarifying question, preview before `yes`, `place_order` excluded from LLM |
+| M5 | Guardrails in code | Done | Diet, allergen synonyms + `nuts`/`vegan`, missing metadata, ₹2,000 double-confirm, prompt-injection sanitization |
+| M6 | Evals | Done | `npm run eval` DB-judged (`25/40` intents run with `--resume`); intents `26–40` not run |
+| G1 | Streaming replies + tool trace | Done | `streamText` + collapsible tool cards in `GenieChat.tsx`; browser rendering not click-tested |
+| G2 | Preference memory from past orders | Not done | Not implemented |
+| G3 | Live order tracking via SSE/WS | Partial | SSE `/api/orders/[id]/events` + polling fallback in sidebar (not pushed as chat messages); live browser SSE not tested |
+| Bonus | Voice, Hinglish, Group orders, Time/weather | Not done | Only `haan`/`ha`/`ji` in `isClearYes`; no voice/Hinglish/group/weather features |
+
+## AI Usage Log
+
+- **Claude:** Initial plan, prompts, and progress review.
+- **Antigravity:** Implementation, unit/DB tests, Vercel deployment, evaluation harness, and documentation.
+- **Gemini (`gemini-3.8-flash` / `gemini-3.5-flash-lite`):** App runtime LLM via Vercel AI SDK (`@ai-sdk/google`).
 
 ## Known Limits
 
