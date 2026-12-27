@@ -1,4 +1,4 @@
-import { and, eq, gte, ilike, lte } from "drizzle-orm";
+import { and, eq, gte, ilike, inArray, lte } from "drizzle-orm";
 import { db } from "@/src/db";
 import { carts, dishes, restaurants, users, type DietType } from "@/src/db/schema";
 import {
@@ -85,24 +85,36 @@ export async function searchRestaurants(
     .from(restaurants)
     .where(and(...conditions));
 
+  const openRestaurants = matchedRestaurants.filter((r) => {
+    const openNow = isRestaurantOpenNow(r.isOpen, r.openHours, now);
+    return input.openNow === false || openNow;
+  });
+
+  if (openRestaurants.length === 0) return [];
+
+  const openIds = openRestaurants.map((r) => r.id);
+  const dishConditions = [inArray(dishes.restaurantId, openIds)];
+  if (input.maxPrice !== undefined) {
+    dishConditions.push(lte(dishes.price, input.maxPrice));
+  }
+  const allMatchedDishes = await db
+    .select()
+    .from(dishes)
+    .where(and(...dishConditions));
+
+  const dishesByRest = new Map<string, typeof allMatchedDishes>();
+  for (const d of allMatchedDishes) {
+    const arr = dishesByRest.get(d.restaurantId) ?? [];
+    arr.push(d);
+    dishesByRest.set(d.restaurantId, arr);
+  }
+
   const results: SanitizedRestaurantResult[] = [];
 
-  for (const r of matchedRestaurants) {
+  for (const r of openRestaurants) {
     const openNow = isRestaurantOpenNow(r.isOpen, r.openHours, now);
-    if (input.openNow !== false && !openNow) {
-      continue;
-    }
-
     const travelMinutes = computeTravelMinutes(r.city, r.lat, r.lng);
-    const dishConditions = [eq(dishes.restaurantId, r.id)];
-    if (input.maxPrice !== undefined) {
-      dishConditions.push(lte(dishes.price, input.maxPrice));
-    }
-
-    const restaurantDishes = await db
-      .select()
-      .from(dishes)
-      .where(and(...dishConditions));
+    const restaurantDishes = dishesByRest.get(r.id) ?? [];
 
     const safeDishes = restaurantDishes.filter((d) => {
       if (input.vegOnly && d.vegType !== "veg") return false;

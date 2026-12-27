@@ -21,7 +21,6 @@ export async function streamTextWithFallback(
     const result = streamText({
       ...params,
       model: createLanguageModel(modelName),
-      abortSignal: AbortSignal.timeout(45_000),
       onError: ({ error }) => {
         capturedError = error;
       },
@@ -31,7 +30,12 @@ export async function streamTextWithFallback(
         err instanceof Error ? err.message : String(err),
     });
     const reader = stream.getReader();
-    const first = await reader.read();
+    const first = await Promise.race([
+      reader.read(),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("timeout waiting for first token")), 15_000)
+      ),
+    ]);
 
     if (capturedError) {
       await reader.cancel().catch(() => {});

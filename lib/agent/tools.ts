@@ -27,7 +27,12 @@ export function createGenieMcpTools(ctx: GenieToolContext) {
       parameters: z.object({
         city: z.string().optional(),
         cuisine: z.string().optional(),
-        query: z.string().optional(),
+        query: z
+          .string()
+          .optional()
+          .describe(
+            "Optional restaurant name substring ONLY (e.g. 'Dosa Junction'). Do NOT put dish names or adjectives like 'spicy' here."
+          ),
         veg_only: z.boolean().optional(),
         max_price: z.number().int().positive().optional(),
         min_rating: z.number().min(0).max(5).optional(),
